@@ -1,32 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { CheckCircle, AlertCircle, ArrowLeft } from 'lucide-react';
+import { CheckCircle, AlertCircle, ArrowLeft, Play, Loader2, RefreshCw } from 'lucide-react';
 import fundoEnigma from './assets/images/fundo_enigma2_1787142785085.jpg';
-
-const CATEGORIES = [
-  { id: "Professor", label: "Professor", options: ["Adrielly", "Anderson", "Hariane", "Jessy", "Vitor"] },
-  { id: "Nome", label: "Aluna", options: ["Camilly", "Clarice", "Julia", "Kauanny", "Ketlein"] },
-  { id: "Coreografia", label: "Coreografia", options: ["Frevo", "Funk", "Junina", "Pau de Fita", "Samba"] },
-  { id: "Idade", label: "Idade", options: ["8 anos", "9 anos", "10 anos", "11 anos", "12 anos"] },
-  { id: "Cor", label: "Figurino", options: ["Amarelo", "Azul", "Branco", "Verde", "Vermelho"] }
-];
-
-const CLUES = [
-  "1. A apresentação de Junina acontece exatamente entre a garota de 12 anos e a coreografia de Frevo, nessa ordem.",
-  "2. A coreografia de Funk acontece imediatamente após a apresentação de Pau de Fita.",
-  "3. A coreografia de Samba é a Terceira a ser apresentada, imediatamente antes da vez de Camilly.",
-  "4. O professor Anderson lidera a coreografia de Funk, e sua aluna não se chama Julia.",
-  "5. A professora Hariane é a primeira a se apresentar, imediatamente antes do professor Anderson.",
-  "6. As alunas Ketlein e Clarice vão se apresentar uma logo após a outra.",
-  "7. O figurino Azul é usado imediatamente após a apresentação com o figurino Vermelho.",
-  "8. A aluna Kauanny se apresenta imediatamente antes da menina de 10 anos.",
-  "9. O professor Vitor escolheu o figurino Vermelho, sua aluna é a Clarice, e eles estão na Terceira posição.",
-  "10. A aluna que dança Frevo tem exatamente 8 anos.",
-  "11. O figurino Verde pertence a quem ensaia com a professora Hariane.",
-  "12. O figurino Amarelo foi o escolhido para a apresentação da aluna Ketlein.",
-  "13. A aluna que veste Verde se apresenta ao lado da aluna que vai dançar Funk.",
-  "14. A apresentação com o figurino Vermelho ocorre imediatamente antes da garota de 9 anos.",
-  "15. A professora Jessy orienta a aluna Julia, que se apresenta na Quinta posição (última)."
-];
+import { generatePuzzle, evaluateClueForUI } from './lib/generator';
 
 const getColumnVisuals = (cor: string) => {
   switch (cor) {
@@ -40,11 +15,33 @@ const getColumnVisuals = (cor: string) => {
 };
 
 export default function App() {
-  const [board, setBoard] = useState(
-    Array(5).fill(null).map(() => ({
-      Professor: "", Nome: "", Coreografia: "", Idade: "", Cor: ""
-    }))
-  );
+  const [gameState, setGameState] = useState<'MENU' | 'GENERATING' | 'PLAYING'>('MENU');
+  const [puzzle, setPuzzle] = useState<any>(null);
+  const [board, setBoard] = useState<any[]>([]);
+
+  const startGame = (difficulty: string) => {
+    setGameState('GENERATING');
+    // Allow UI to render the loading state
+    setTimeout(() => {
+      const p = generatePuzzle(difficulty);
+      if (p) {
+        setPuzzle(p);
+        setBoard(
+          Array(p.N).fill(null).map(() => {
+            const colObj: any = {};
+            p.activeCategories.forEach((cat: any) => {
+              colObj[cat.id] = "";
+            });
+            return colObj;
+          })
+        );
+        setGameState('PLAYING');
+      } else {
+        alert("Falha ao gerar o puzzle. Tente novamente.");
+        setGameState('MENU');
+      }
+    }, 50);
+  };
 
   const handleSelectChange = (col: number, cat: string, value: string) => {
     const newBoard = [...board];
@@ -52,216 +49,111 @@ export default function App() {
     setBoard(newBoard);
   };
 
-  // 1. Identify Duplicates dynamically
   const duplicates = useMemo(() => {
-    const dups = Array(5).fill(null).map(() => ({} as Record<string, boolean>));
-    for (const cat of CATEGORIES.map(c => c.id)) {
+    if (!puzzle) return [];
+    const dups = Array(puzzle.N).fill(null).map(() => ({} as Record<string, boolean>));
+    for (const cat of puzzle.activeCategories.map((c: any) => c.id)) {
       const counts: Record<string, number> = {};
-      for (let i = 0; i < 5; i++) {
-        const val = board[i][cat as keyof typeof board[0]];
+      for (let i = 0; i < puzzle.N; i++) {
+        const val = board[i][cat];
         if (val) counts[val] = (counts[val] || 0) + 1;
       }
-      for (let i = 0; i < 5; i++) {
-        const val = board[i][cat as keyof typeof board[0]];
+      for (let i = 0; i < puzzle.N; i++) {
+        const val = board[i][cat];
         if (val && counts[val] > 1) {
           dups[i][cat] = true;
         }
       }
     }
     return dups;
-  }, [board]);
+  }, [board, puzzle]);
 
-  // 2. Evaluate Clues dynamically
   const clueStates = useMemo(() => {
-    const states: ('pending' | 'violated' | 'satisfied')[] = Array(15).fill('pending');
-    const idx = (cat: string, val: string) => board.findIndex(col => col[cat as keyof typeof col] === val);
-
-    // Helper functions for common variables
-    const i12 = idx("Idade", "12 anos");
-    const iJun = idx("Coreografia", "Junina");
-    const iFre = idx("Coreografia", "Frevo");
-    const iFunk = idx("Coreografia", "Funk");
-    const iPau = idx("Coreografia", "Pau de Fita");
-    const iSamba = idx("Coreografia", "Samba");
-    const iCam = idx("Nome", "Camilly");
-    const iAnd = idx("Professor", "Anderson");
-    const iJul = idx("Nome", "Julia");
-    const iHar = idx("Professor", "Hariane");
-    const iKet = idx("Nome", "Ketlein");
-    const iCla = idx("Nome", "Clarice");
-    const iAzul = idx("Cor", "Azul");
-    const iVerm = idx("Cor", "Vermelho");
-    const iKau = idx("Nome", "Kauanny");
-    const i10 = idx("Idade", "10 anos");
-    const iVit = idx("Professor", "Vitor");
-    const i8 = idx("Idade", "8 anos");
-    const iVerde = idx("Cor", "Verde");
-    const iAma = idx("Cor", "Amarelo");
-    const i9 = idx("Idade", "9 anos");
-    const iJes = idx("Professor", "Jessy");
-
-    // Clue 1: 12 anos -> Junina -> Frevo
-    if ((i12 !== -1 && iJun !== -1 && iJun !== i12 + 1) ||
-        (iJun !== -1 && iFre !== -1 && iFre !== iJun + 1) ||
-        (i12 !== -1 && iFre !== -1 && iFre !== i12 + 2) ||
-        (i12 === 3 || i12 === 4) || (iJun === 0 || iJun === 4) || (iFre === 0 || iFre === 1)) {
-      states[0] = 'violated';
-    } else if (i12 !== -1 && iJun !== -1 && iFre !== -1) {
-      states[0] = 'satisfied';
+    if (!puzzle) return [];
+    const itemCol = Array.from({ length: puzzle.M }, () => Array(puzzle.N).fill(-1));
+    const cellMatrix = Array.from({ length: puzzle.N }, () => Array(puzzle.M).fill(-1));
+    for (let col = 0; col < puzzle.N; col++) {
+      const colData = board[col];
+      for (let c = 0; c < puzzle.M; c++) {
+        const cat = puzzle.activeCategories[c];
+        const val = colData[cat.id];
+        if (val) {
+          const v = cat.options.indexOf(val);
+          if (v !== -1) {
+            itemCol[c][v] = col;
+            cellMatrix[col][c] = v;
+          }
+        }
+      }
     }
-
-    // Clue 2: Funk após Pau de Fita
-    if ((iFunk !== -1 && iPau !== -1 && iFunk !== iPau + 1) || (iFunk === 0) || (iPau === 4)) {
-      states[1] = 'violated';
-    } else if (iFunk !== -1 && iPau !== -1) {
-      states[1] = 'satisfied';
-    }
-
-    // Clue 3: Samba na Terceira (Pos 2), Camilly imediatamente após
-    if ((iSamba !== -1 && iCam !== -1 && iCam !== iSamba + 1) || 
-        (iSamba !== -1 && iSamba !== 2) || 
-        (iCam !== -1 && iCam !== 3) || 
-        (iSamba === 4) || (iCam === 0)) {
-      states[2] = 'violated';
-    } else if (iSamba === 2 && iCam === 3) {
-      states[2] = 'satisfied';
-    }
-
-    // Clue 4: Anderson lidera Funk, aluna não é Julia
-    if ((iAnd !== -1 && iFunk !== -1 && iAnd !== iFunk) ||
-        (iAnd !== -1 && iJul !== -1 && iAnd === iJul) ||
-        (iAnd !== -1 && board[iAnd].Coreografia && board[iAnd].Coreografia !== "Funk") ||
-        (iAnd !== -1 && board[iAnd].Nome === "Julia") ||
-        (iFunk !== -1 && board[iFunk].Professor && board[iFunk].Professor !== "Anderson")) {
-      states[3] = 'violated';
-    } else if (iAnd !== -1 && iAnd === iFunk && board[iAnd].Nome && board[iAnd].Nome !== "Julia") {
-      states[3] = 'satisfied';
-    }
-
-    // Clue 5: Hariane é 0, Anderson é 1
-    if ((iHar !== -1 && iHar !== 0) || (iAnd !== -1 && iAnd !== 1)) {
-      states[4] = 'violated';
-    } else if (iHar === 0 && iAnd === 1) {
-      states[4] = 'satisfied';
-    }
-
-    // Clue 6: Ketlein e Clarice juntas
-    if (iKet !== -1 && iCla !== -1 && Math.abs(iKet - iCla) !== 1) {
-      states[5] = 'violated';
-    } else if (iKet !== -1 && iCla !== -1 && Math.abs(iKet - iCla) === 1) {
-      states[5] = 'satisfied';
-    }
-
-    // Clue 7: Azul após Vermelho
-    if ((iAzul !== -1 && iVerm !== -1 && iAzul !== iVerm + 1) || (iAzul === 0) || (iVerm === 4)) {
-      states[6] = 'violated';
-    } else if (iAzul !== -1 && iVerm !== -1) {
-      states[6] = 'satisfied';
-    }
-
-    // Clue 8: Kauanny imediatamente antes de 10 anos
-    if ((iKau !== -1 && i10 !== -1 && i10 !== iKau + 1) || (iKau === 4) || (i10 === 0)) {
-      states[7] = 'violated';
-    } else if (iKau !== -1 && i10 !== -1) {
-      states[7] = 'satisfied';
-    }
-
-    // Clue 9: Vitor = Vermelho = Clarice = Terceira posição (Pos 2)
-    if ((iVit !== -1 && iVerm !== -1 && iVit !== iVerm) ||
-        (iVit !== -1 && iCla !== -1 && iVit !== iCla) ||
-        (iVerm !== -1 && iCla !== -1 && iVerm !== iCla) ||
-        (iVit !== -1 && board[iVit].Cor && board[iVit].Cor !== "Vermelho") ||
-        (iVit !== -1 && board[iVit].Nome && board[iVit].Nome !== "Clarice") ||
-        (iVerm !== -1 && board[iVerm].Professor && board[iVerm].Professor !== "Vitor") ||
-        (iCla !== -1 && board[iCla].Professor && board[iCla].Professor !== "Vitor") ||
-        (iVit !== -1 && iVit !== 2) || (iVerm !== -1 && iVerm !== 2) || (iCla !== -1 && iCla !== 2)) {
-      states[8] = 'violated';
-    } else if (iVit === 2 && iVerm === 2 && iCla === 2) {
-      states[8] = 'satisfied';
-    }
-
-    // Clue 10: Frevo tem exatamente 8 anos
-    if ((iFre !== -1 && i8 !== -1 && iFre !== i8) ||
-        (iFre !== -1 && board[iFre].Idade && board[iFre].Idade !== "8 anos") ||
-        (i8 !== -1 && board[i8].Coreografia && board[i8].Coreografia !== "Frevo")) {
-      states[9] = 'violated';
-    } else if (iFre !== -1 && iFre === i8) {
-      states[9] = 'satisfied';
-    }
-
-    // Clue 11: Verde pertence a Hariane (que está na pos 0 pela pista 5)
-    if ((iVerde !== -1 && iHar !== -1 && iVerde !== iHar) ||
-        (iVerde !== -1 && board[iVerde].Professor && board[iVerde].Professor !== "Hariane") ||
-        (iHar !== -1 && board[iHar].Cor && board[iHar].Cor !== "Verde") ||
-        (iVerde !== -1 && iVerde !== 0)) {
-      states[10] = 'violated';
-    } else if (iVerde !== -1 && iHar !== -1 && iVerde === iHar) {
-      states[10] = 'satisfied';
-    }
-
-    // Clue 12: Amarelo para Ketlein
-    if ((iAma !== -1 && iKet !== -1 && iAma !== iKet) ||
-        (iAma !== -1 && board[iAma].Nome && board[iAma].Nome !== "Ketlein") ||
-        (iKet !== -1 && board[iKet].Cor && board[iKet].Cor !== "Amarelo")) {
-      states[11] = 'violated';
-    } else if (iAma !== -1 && iKet !== -1 && iAma === iKet) {
-      states[11] = 'satisfied';
-    }
-
-    // Clue 13: Verde ao lado de Funk
-    if (iVerde !== -1 && iFunk !== -1 && Math.abs(iVerde - iFunk) !== 1) {
-      states[12] = 'violated';
-    } else if (iVerde !== -1 && iFunk !== -1 && Math.abs(iVerde - iFunk) === 1) {
-      states[12] = 'satisfied';
-    }
-
-    // Clue 14: Vermelho imediatamente antes da garota de 9 anos
-    if ((iVerm !== -1 && i9 !== -1 && iVerm !== i9 - 1) || (iVerm === 4) || (i9 === 0)) {
-      states[13] = 'violated';
-    } else if (iVerm !== -1 && i9 !== -1 && iVerm === i9 - 1) {
-      states[13] = 'satisfied';
-    }
-
-    // Clue 15: Jessy orienta Julia na Quinta Posição (Pos 4)
-    if ((iJes !== -1 && iJul !== -1 && iJes !== iJul) ||
-        (iJes !== -1 && board[iJes].Nome && board[iJes].Nome !== "Julia") ||
-        (iJul !== -1 && board[iJul].Professor && board[iJul].Professor !== "Jessy") ||
-        (iJes !== -1 && iJes !== 4) || (iJul !== -1 && iJul !== 4)) {
-      states[14] = 'violated';
-    } else if (iJes === 4 && iJul === 4) {
-      states[14] = 'satisfied';
-    }
-
-    return states;
-  }, [board]);
+    return puzzle.clues.map((clue: any) => evaluateClueForUI(clue, itemCol, cellMatrix, puzzle.N));
+  }, [board, puzzle]);
 
   const isWon = useMemo(() => {
-    const allFilled = board.every(col => CATEGORIES.every(c => col[c.id as keyof typeof board[0]] !== ""));
+    if (!puzzle) return false;
+    const allFilled = board.every(col => puzzle.activeCategories.every((c: any) => col[c.id] !== ""));
     const noDuplicates = duplicates.every(col => Object.keys(col).length === 0);
-    const allSatisfied = clueStates.every(state => state === 'satisfied');
+    const allSatisfied = clueStates.every((state: string) => state === 'satisfied');
     return allFilled && noDuplicates && allSatisfied;
-  }, [board, duplicates, clueStates]);
+  }, [board, duplicates, clueStates, puzzle]);
+
+  if (gameState === 'MENU' || gameState === 'GENERATING') {
+    return (
+      <div className="min-h-screen relative flex items-center justify-center font-sans p-4">
+        <div className="fixed inset-0 w-full h-full z-[-2]">
+          <img src={fundoEnigma} alt="Fundo" className="w-full h-full object-cover object-center" />
+        </div>
+        <div className="bg-black/80 backdrop-blur-md p-6 sm:p-8 rounded-2xl shadow-2xl border border-white/20 max-w-md w-full text-center relative z-10">
+          <h1 className="text-3xl sm:text-4xl font-bold text-yellow-400 mb-4 drop-shadow-md">Mostra Coreográfica</h1>
+          <p className="text-gray-200 text-sm sm:text-base mb-8 px-2">Resolva o enigma lógico descobrindo a ordem das apresentações. Cada partida gera um desafio novo e único!</p>
+          
+          {gameState === 'GENERATING' ? (
+            <div className="flex flex-col items-center justify-center space-y-4 py-8">
+              <Loader2 className="w-12 h-12 text-yellow-400 animate-spin" />
+              <p className="text-yellow-400 font-bold animate-pulse text-lg">Criando um novo desafio...</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <button onClick={() => startGame('Fácil')} className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 sm:py-4 rounded-xl transition-all hover:scale-105 shadow-lg">
+                <Play className="w-5 h-5" /> Nível Fácil
+              </button>
+              <button onClick={() => startGame('Médio')} className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 sm:py-4 rounded-xl transition-all hover:scale-105 shadow-lg">
+                <Play className="w-5 h-5" /> Nível Médio
+              </button>
+              <button onClick={() => startGame('Difícil')} className="w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-500 text-white font-bold py-3 sm:py-4 rounded-xl transition-all hover:scale-105 shadow-lg">
+                <Play className="w-5 h-5" /> Nível Difícil
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const columnsArray = Array.from({ length: puzzle.N }, (_, i) => i);
 
   return (
     <div className="min-h-screen relative overflow-x-hidden font-sans pb-8 sm:pb-12">
-      {/* Background Image */}
       <div className="fixed inset-0 w-full h-full z-[-2]">
         <img src={fundoEnigma} alt="Fundo Festival de Dança" className="w-full h-full object-cover object-center" />
       </div>
 
-      {/* Top Header */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6">
-        <a href="#" className="inline-flex items-center text-white text-sm sm:text-base font-bold drop-shadow-md hover:text-yellow-400 transition-colors">
-          <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 mr-1" /> Voltar ao Menu
-        </a>
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 flex justify-between items-center relative z-20">
+        <button onClick={() => setGameState('MENU')} className="inline-flex items-center text-white text-sm sm:text-base font-bold drop-shadow-md hover:text-yellow-400 transition-colors bg-black/40 px-3 py-1.5 rounded-lg border border-white/20">
+          <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 mr-1" /> Menu
+        </button>
+        
+        <button onClick={() => startGame(puzzle.N === 4 ? 'Fácil' : (puzzle.M === 4 ? 'Médio' : 'Difícil'))} className="inline-flex items-center text-white text-sm sm:text-base font-bold drop-shadow-md hover:text-yellow-400 transition-colors bg-black/40 px-3 py-1.5 rounded-lg border border-white/20">
+          <RefreshCw className="w-4 h-4 sm:w-5 sm:h-5 mr-2" /> Novo Desafio
+        </button>
       </div>
 
-      <header className="text-center px-3 sm:px-4 py-4 sm:py-6 max-w-4xl mx-auto">
+      <header className="text-center px-3 sm:px-4 py-4 sm:py-6 max-w-4xl mx-auto relative z-10">
         <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-yellow-400 mb-2 sm:mb-3 drop-shadow-[0_4px_4px_rgba(0,0,0,0.8)] leading-tight">
           Mostra Coreográfica
         </h1>
         <p className="text-white text-sm sm:text-lg md:text-xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] px-2">
-          Descubra a ordem correta das apresentações associando cada aluna ao seu professor, estilo de dança, idade e figurino!
+          Descubra a ordem correta das apresentações associando as informações!
         </p>
       </header>
 
@@ -273,11 +165,15 @@ export default function App() {
             🔍 Pistas do Festival
           </h2>
           <ul className="space-y-2 sm:space-y-3">
-            {CLUES.map((clue, index) => {
+            {puzzle.clues.map((clue: any, index: number) => {
               const state = clueStates[index];
+              const parts = clue.text.split(' ');
+              const firstWord = parts[0];
+              const rest = parts.slice(1).join(' ');
+              
               return (
                 <li 
-                  key={index}
+                  key={clue.id}
                   className={`
                     p-2.5 sm:p-4 rounded-lg shadow-md transition-all duration-300 text-xs sm:text-sm lg:text-base border-l-4 leading-snug
                     ${state === 'pending' ? 'bg-white/95 border-l-slate-400 text-slate-800 hover:bg-white' : ''}
@@ -286,9 +182,9 @@ export default function App() {
                   `}
                 >
                   <span className={`font-bold mr-1 ${state === 'violated' ? 'text-red-700' : (state === 'satisfied' ? 'text-gray-600' : 'text-black')}`}>
-                    {clue.split(' ')[0]}
+                    {index + 1}. {firstWord}
                   </span>
-                  {clue.substring(clue.indexOf(' ') + 1)}
+                  {rest}
                 </li>
               );
             })}
@@ -307,14 +203,15 @@ export default function App() {
           </div>
           
           <div className="overflow-x-auto bg-white/95 rounded-xl shadow-inner border border-gray-200 scroll-smooth custom-scrollbar pb-1">
-            <table className="w-full text-left border-collapse min-w-[600px] sm:min-w-[700px]">
+            <table className={`w-full text-left border-collapse ${puzzle.N === 4 ? 'min-w-[500px]' : 'min-w-[600px] sm:min-w-[700px]'}`}>
               <thead>
                 <tr>
                   <th className="sticky left-0 z-20 bg-slate-800 text-white font-bold p-2 sm:p-4 border border-slate-700 w-[16%] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.3)] text-xs sm:text-sm">Categoria</th>
-                  {[0, 1, 2, 3, 4].map(col => {
-                    const visuals = getColumnVisuals(board[col].Cor);
+                  {columnsArray.map(col => {
+                    const corValue = board[col]?.Cor || "";
+                    const visuals = getColumnVisuals(corValue);
                     return (
-                      <th key={col} className={`font-bold p-2 sm:p-4 border text-center w-[16.8%] shadow-sm transition-colors duration-300 text-xs sm:text-sm ${visuals.head}`}>
+                      <th key={col} className={`font-bold p-2 sm:p-4 border text-center shadow-sm transition-colors duration-300 text-xs sm:text-sm ${visuals.head}`} style={{ width: `${84 / puzzle.N}%` }}>
                         {col === 0 ? "Primeira" : col === 1 ? "Segunda" : col === 2 ? "Terceira" : col === 3 ? "Quarta" : "Quinta"}
                       </th>
                     );
@@ -322,15 +219,16 @@ export default function App() {
                 </tr>
               </thead>
               <tbody>
-                {CATEGORIES.map((cat, rowIndex) => (
+                {puzzle.activeCategories.map((cat: any, rowIndex: number) => (
                   <tr key={cat.id} className={rowIndex % 2 === 0 ? 'bg-slate-50/50' : 'bg-transparent'}>
                     <td className={`sticky left-0 z-10 p-2 sm:p-3 font-bold text-slate-800 border border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)] text-xs sm:text-sm ${rowIndex % 2 === 0 ? 'bg-slate-100' : 'bg-white'}`}>
                       {cat.label}
                     </td>
-                    {[0, 1, 2, 3, 4].map(col => {
-                      const val = board[col][cat.id as keyof typeof board[0]];
+                    {columnsArray.map(col => {
+                      const val = board[col][cat.id];
                       const isDup = duplicates[col][cat.id];
-                      const visuals = getColumnVisuals(board[col].Cor);
+                      const corValue = board[col]?.Cor || "";
+                      const visuals = getColumnVisuals(corValue);
                       
                       return (
                         <td key={col} className={`p-1.5 sm:p-2 border border-slate-200 transition-colors duration-300 ${visuals.cell}`}>
@@ -346,9 +244,14 @@ export default function App() {
                             `}
                           >
                             <option value=""></option>
-                            {cat.options.map(opt => (
-                              <option key={opt} value={opt}>{opt}</option>
-                            ))}
+                            {cat.options.map((opt: string) => {
+                              const isUsedElsewhere = columnsArray.some(c => c !== col && board[c][cat.id] === opt);
+                              return (
+                                <option key={opt} value={opt} disabled={isUsedElsewhere}>
+                                  {opt} {isUsedElsewhere ? '(Em uso)' : ''}
+                                </option>
+                              );
+                            })}
                           </select>
                         </td>
                       );
@@ -383,4 +286,3 @@ export default function App() {
     </div>
   );
 }
-
