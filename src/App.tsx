@@ -13,19 +13,19 @@ const CATEGORIES = [
 const CLUES = [
   "1. A apresentação de Junina acontece exatamente entre a garota de 12 anos e a coreografia de Frevo, nessa ordem.",
   "2. A coreografia de Funk acontece imediatamente após a apresentação de Pau de Fita.",
-  "3. A coreografia de Samba é apresentada imediatamente antes da vez de Camilly.",
+  "3. A coreografia de Samba é a Terceira a ser apresentada, imediatamente antes da vez de Camilly.",
   "4. O professor Anderson lidera a coreografia de Funk, e sua aluna não se chama Julia.",
-  "5. A professora Hariane se apresenta imediatamente antes do professor Anderson.",
+  "5. A professora Hariane é a primeira a se apresentar, imediatamente antes do professor Anderson.",
   "6. As alunas Ketlein e Clarice vão se apresentar uma logo após a outra.",
   "7. O figurino Azul é usado imediatamente após a apresentação com o figurino Vermelho.",
-  "8. A aluna Kauanny se apresenta em algum momento antes da menina de 10 anos.",
-  "9. O professor Vitor escolheu o figurino Vermelho e sua aluna é a Clarice.",
+  "8. A aluna Kauanny se apresenta imediatamente antes da menina de 10 anos.",
+  "9. O professor Vitor escolheu o figurino Vermelho, sua aluna é a Clarice, e eles estão na Terceira posição.",
   "10. A aluna que dança Frevo tem exatamente 8 anos.",
   "11. O figurino Verde pertence a quem ensaia com a professora Hariane.",
   "12. O figurino Amarelo foi o escolhido para a apresentação da aluna Ketlein.",
   "13. A aluna que veste Verde se apresenta ao lado da aluna que vai dançar Funk.",
-  "14. A apresentação com o figurino Vermelho ocorre em algum momento antes da garota de 9 anos.",
-  "15. A professora Jessy orienta a aluna Julia, cuja apresentação ocorre em algum momento após o figurino Azul."
+  "14. A apresentação com o figurino Vermelho ocorre imediatamente antes da garota de 9 anos.",
+  "15. A professora Jessy orienta a aluna Julia, que se apresenta na Quinta posição (última)."
 ];
 
 const getColumnVisuals = (cor: string) => {
@@ -117,10 +117,13 @@ export default function App() {
       states[1] = 'satisfied';
     }
 
-    // Clue 3: Samba antes de Camilly
-    if ((iSamba !== -1 && iCam !== -1 && iCam !== iSamba + 1) || (iSamba === 4) || (iCam === 0)) {
+    // Clue 3: Samba na Terceira (Pos 2), Camilly imediatamente após
+    if ((iSamba !== -1 && iCam !== -1 && iCam !== iSamba + 1) || 
+        (iSamba !== -1 && iSamba !== 2) || 
+        (iCam !== -1 && iCam !== 3) || 
+        (iSamba === 4) || (iCam === 0)) {
       states[2] = 'violated';
-    } else if (iSamba !== -1 && iCam !== -1) {
+    } else if (iSamba === 2 && iCam === 3) {
       states[2] = 'satisfied';
     }
 
@@ -135,10 +138,10 @@ export default function App() {
       states[3] = 'satisfied';
     }
 
-    // Clue 5: Hariane imediatamente antes de Anderson
-    if ((iHar !== -1 && iAnd !== -1 && iHar !== iAnd - 1) || (iHar === 4) || (iAnd === 0)) {
+    // Clue 5: Hariane é 0, Anderson é 1
+    if ((iHar !== -1 && iHar !== 0) || (iAnd !== -1 && iAnd !== 1)) {
       states[4] = 'violated';
-    } else if (iHar !== -1 && iAnd !== -1 && iHar === iAnd - 1) {
+    } else if (iHar === 0 && iAnd === 1) {
       states[4] = 'satisfied';
     }
 
@@ -156,23 +159,24 @@ export default function App() {
       states[6] = 'satisfied';
     }
 
-    // Clue 8: Kauanny em algum momento antes de 10 anos
-    if ((iKau !== -1 && i10 !== -1 && iKau >= i10) || (iKau === 4) || (i10 === 0)) {
+    // Clue 8: Kauanny imediatamente antes de 10 anos
+    if ((iKau !== -1 && i10 !== -1 && i10 !== iKau + 1) || (iKau === 4) || (i10 === 0)) {
       states[7] = 'violated';
-    } else if (iKau !== -1 && i10 !== -1 && iKau < i10) {
+    } else if (iKau !== -1 && i10 !== -1) {
       states[7] = 'satisfied';
     }
 
-    // Clue 9: Vitor escolheu Vermelho, aluna é Clarice
+    // Clue 9: Vitor = Vermelho = Clarice = Terceira posição (Pos 2)
     if ((iVit !== -1 && iVerm !== -1 && iVit !== iVerm) ||
         (iVit !== -1 && iCla !== -1 && iVit !== iCla) ||
         (iVerm !== -1 && iCla !== -1 && iVerm !== iCla) ||
         (iVit !== -1 && board[iVit].Cor && board[iVit].Cor !== "Vermelho") ||
         (iVit !== -1 && board[iVit].Nome && board[iVit].Nome !== "Clarice") ||
         (iVerm !== -1 && board[iVerm].Professor && board[iVerm].Professor !== "Vitor") ||
-        (iCla !== -1 && board[iCla].Professor && board[iCla].Professor !== "Vitor")) {
+        (iCla !== -1 && board[iCla].Professor && board[iCla].Professor !== "Vitor") ||
+        (iVit !== -1 && iVit !== 2) || (iVerm !== -1 && iVerm !== 2) || (iCla !== -1 && iCla !== 2)) {
       states[8] = 'violated';
-    } else if (iVit !== -1 && iVit === iVerm && iVit === iCla) {
+    } else if (iVit === 2 && iVerm === 2 && iCla === 2) {
       states[8] = 'satisfied';
     }
 
@@ -211,22 +215,20 @@ export default function App() {
       states[12] = 'satisfied';
     }
 
-    // Clue 14: Vermelho antes da garota de 9 anos
-    if ((iVerm !== -1 && i9 !== -1 && iVerm >= i9) || (iVerm === 4) || (i9 === 0)) {
+    // Clue 14: Vermelho imediatamente antes da garota de 9 anos
+    if ((iVerm !== -1 && i9 !== -1 && iVerm !== i9 - 1) || (iVerm === 4) || (i9 === 0)) {
       states[13] = 'violated';
-    } else if (iVerm !== -1 && i9 !== -1 && iVerm < i9) {
+    } else if (iVerm !== -1 && i9 !== -1 && iVerm === i9 - 1) {
       states[13] = 'satisfied';
     }
 
-    // Clue 15: Jessy orienta Julia, após Azul
+    // Clue 15: Jessy orienta Julia na Quinta Posição (Pos 4)
     if ((iJes !== -1 && iJul !== -1 && iJes !== iJul) ||
         (iJes !== -1 && board[iJes].Nome && board[iJes].Nome !== "Julia") ||
         (iJul !== -1 && board[iJul].Professor && board[iJul].Professor !== "Jessy") ||
-        (iJul !== -1 && iAzul !== -1 && iJul <= iAzul) ||
-        (iJes !== -1 && iAzul !== -1 && iJes <= iAzul) ||
-        (iJul === 0) || (iJes === 0) || (iAzul === 4)) {
+        (iJes !== -1 && iJes !== 4) || (iJul !== -1 && iJul !== 4)) {
       states[14] = 'violated';
-    } else if (iJes !== -1 && iJul !== -1 && iAzul !== -1 && iJes === iJul && iJul > iAzul) {
+    } else if (iJes === 4 && iJul === 4) {
       states[14] = 'satisfied';
     }
 
